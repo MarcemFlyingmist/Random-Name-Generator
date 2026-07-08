@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sound-Name Generator — Phoneme Frequency Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,450;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper: #ECEFE6;
+    --panel: #F7F8F2;
+    --ink: #1E2A24;
+    --ink-dim: #5B6B61;
+    --line: #CBD2C3;
+    --signal: #2F6F62;
+    --signal-soft: #DCE8E2;
+    --amber: #C0862E;
+    --amber-soft: #F3E4C9;
+    --radius: 18px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+
+  body{
+    min-height: 100vh;
+    background-image:
+      repeating-linear-gradient(180deg, rgba(30,42,36,0.05) 0px, rgba(30,42,36,0.05) 1px, transparent 1px, transparent 29px);
+    display: flex;
+    justify-content: center;
+    padding: 56px 20px 80px;
+  }
+
+  .wrap{
+    width: 100%;
+    max-width: 700px;
+  }
+
+  .eyebrow{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--amber);
+    font-weight: 600;
+    margin: 0 0 10px;
+  }
+
+  h1{
+    font-family: 'Fraunces', serif;
+    font-weight: 700;
+    font-size: clamp(2rem, 6vw, 2.9rem);
+    line-height: 1.05;
+    margin: 0 0 12px;
+    color: var(--ink);
+  }
+
+  .lede{
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--ink-dim);
+    max-width: 52ch;
+    margin: 0 0 36px;
+  }
+
+  .card{
+    position: relative;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 44px 36px 32px;
+    box-shadow: 0 1px 0 rgba(30,42,36,0.03);
+  }
+
+  /* instrument-panel corner ticks */
+  .card::before, .card::after,
+  .card .tick-r, .card .tick-l{
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-color: var(--ink-dim);
+    opacity: 0.45;
+  }
+  .card::before{ top: 10px; left: 10px; border-top: 1.5px solid; border-left: 1.5px solid; }
+  .card::after{ top: 10px; right: 10px; border-top: 1.5px solid; border-right: 1.5px solid; }
+  .card .tick-l{ bottom: 10px; left: 10px; border-bottom: 1.5px solid; border-left: 1.5px solid; }
+  .card .tick-r{ bottom: 10px; right: 10px; border-bottom: 1.5px solid; border-right: 1.5px solid; }
+
+  .name-display{
+    text-align: center;
+    margin-bottom: 22px;
+  }
+
+  #name{
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: clamp(2.6rem, 10vw, 4.4rem);
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    min-height: 1.2em;
+  }
+
+  #ipa{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    color: var(--ink-dim);
+    letter-spacing: 0.04em;
+    margin-top: 6px;
+    min-height: 1.2em;
+  }
+
+  .bars{
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 10px;
+    height: 100px;
+    padding: 0 8px;
+    margin: 28px 0 8px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .bar{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    height: 100%;
+    min-width: 30px;
+  }
+
+  .bar-fill{
+    width: 16px;
+    height: 0%;
+    border-radius: 4px 4px 0 0;
+    transition: height 0.7s cubic-bezier(.2,.8,.2,1);
+  }
+
+  .bar label{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--ink);
+    margin-top: 6px;
+  }
+
+  .bar small{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 9px;
+    color: var(--ink-dim);
+  }
+
+  .controls{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 30px;
+  }
+
+  .segmented{
+    display: flex;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .segmented button{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    background: transparent;
+    border: none;
+    padding: 9px 16px;
+    cursor: pointer;
+    color: var(--ink-dim);
+    transition: background 0.2s, color 0.2s;
+  }
+
+  .segmented button + button{ border-left: 1px solid var(--line); }
+
+  .segmented button.active{
+    background: var(--signal);
+    color: #fff;
+  }
+
+  button:focus-visible, .chip:focus-visible{
+    outline: 2px solid var(--signal);
+    outline-offset: 2px;
+  }
+
+  .btn-primary{
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: 15px;
+    background: var(--signal);
+    color: #fff;
+    border: none;
+    padding: 12px 26px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 6px 16px rgba(47,111,98,0.28);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .btn-primary:hover{ transform: translateY(-1px); box-shadow: 0 8px 20px rgba(47,111,98,0.34); }
+  .btn-primary:active{ transform: translateY(0); }
+
+  .btn-ghost{
+    font-family: 'Inter', sans-serif;
+    font-weight: 500;
+    font-size: 14px;
+    background: transparent;
+    color: var(--ink-dim);
+    border: 1px solid var(--line);
+    padding: 11px 18px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .btn-ghost:hover{ color: var(--ink); border-color: var(--ink-dim); }
+
+  .history-section{
+    margin-top: 40px;
+  }
+
+  .history-label{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    margin-bottom: 12px;
+  }
+
+  .history{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chip{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    background: var(--signal-soft);
+    color: var(--signal);
+    border: 1px solid transparent;
+    padding: 6px 13px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .chip:hover{ background: var(--amber-soft); color: var(--amber); }
+
+  footer{
+    margin-top: 48px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink-dim);
+  }
+  footer strong{ color: var(--ink); }
+
+  @media (max-width: 480px){
+    .card{ padding: 36px 20px 26px; }
+    .bars{ gap: 6px; }
+    .bar{ min-width: 22px; }
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .bar-fill, .btn-primary, .chip, .segmented button{ transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">Phoneme Frequency Engine</p>
+  <h1>Sound-Name Generator</h1>
+  <p class="lede">Every name below is assembled from the sounds of English, drawn at random but weighted by how often each one actually turns up in speech — so a schwa shows up far more than a /ʒ/.</p>
+
+  <div class="card">
+    <span class="tick-l"></span><span class="tick-r"></span>
+    <div class="name-display">
+      <div id="name" aria-live="polite">Ready</div>
+      <div id="ipa">press generate to hear one</div>
+    </div>
+
+    <div class="bars" id="bars" aria-hidden="true"></div>
+
+    <div class="controls">
+      <div class="segmented" id="syllableControl">
+        <button type="button" data-n="2">2 syll</button>
+        <button type="button" data-n="3" class="active">3 syll</button>
+        <button type="button" data-n="4">4 syll</button>
+      </div>
+      <button type="button" class="btn-primary" id="generateBtn">Generate name</button>
+      <button type="button" class="btn-ghost" id="copyBtn">Copy</button>
+    </div>
+  </div>
+
+  <div class="history-section">
+    <p class="history-label">Recently generated</p>
+    <div class="history" id="history"></div>
+  </div>
+
+  <footer>
+    <p><strong>How it works.</strong> Each name is built syllable by syllable from a weighted pool of English consonant and vowel sounds — the weights are rough, rounded approximations drawn from published counts of how often each sound occurs in spoken English (schwa and /n/, /t/, /r/, /s/ near the top; /ʒ/ and /ɔɪ/ near the bottom). The bar strip shows the relative frequency of each sound in the name just generated. This is a creative and naming-inspiration tool, not a linguistics reference — treat the numbers as illustrative rather than precise.</p>
+  </footer>
+</div>
+
+<script>
+  const CONSONANTS = [
+    {ipa:'n', sp:'n', w:7.24},
+    {ipa:'t', sp:'t', w:7.13},
+    {ipa:'r', sp:'r', w:6.94},
+    {ipa:'s', sp:'s', w:6.32},
+    {ipa:'d', sp:'d', w:5.31},
+    {ipa:'l', sp:'l', w:5.07},
+    {ipa:'m', sp:'m', w:4.75},
+    {ipa:'k', sp:'k', w:4.06},
+    {ipa:'ð', sp:'th', w:3.98},
+    {ipa:'z', sp:'z', w:2.86},
+    {ipa:'w', sp:'w', w:2.81, coda:false},
+    {ipa:'h', sp:'h', w:2.16, coda:false},
+    {ipa:'v', sp:'v', w:2.00},
+    {ipa:'b', sp:'b', w:1.98},
+    {ipa:'f', sp:'f', w:1.79},
+    {ipa:'p', sp:'p', w:1.78},
+    {ipa:'g', sp:'g', w:1.05},
+    {ipa:'ŋ', sp:'ng', w:1.03, onset:false},
+    {ipa:'ʃ', sp:'sh', w:0.96},
+    {ipa:'j', sp:'y', w:0.88, coda:false},
+    {ipa:'tʃ', sp:'ch', w:0.61},
+    {ipa:'dʒ', sp:'j', w:0.60},
+    {ipa:'θ', sp:'th', w:0.52},
+    {ipa:'ʒ', sp:'zh', w:0.10, onset:false}
+  ];
+
+  const VOWELS = [
+    {ipa:'ə', sp:'a', w:8.48},
+    {ipa:'ɪ', sp:'i', w:6.32},
+    {ipa:'æ', sp:'a', w:3.93},
+    {ipa:'ɑ', sp:'ah', w:2.35},
+    {ipa:'ɛ', sp:'e', w:2.19},
+    {ipa:'oʊ', sp:'oh', w:1.64},
+    {ipa:'i', sp:'ee', w:1.65},
+    {ipa:'ʌ', sp:'u', w:1.87},
+    {ipa:'eɪ', sp:'ay', w:1.71},
+    {ipa:'ɜr', sp:'er', w:1.55},
+    {ipa:'aɪ', sp:'y', w:1.53},
+    {ipa:'u', sp:'oo', w:1.36},
+    {ipa:'ɔ', sp:'aw', w:1.20},
+    {ipa:'ʊ', sp:'oo', w:0.89},
+    {ipa:'aʊ', sp:'ow', w:0.35},
+    {ipa:'ɔɪ', sp:'oy', w:0.09}
+  ];
+
+  const CLUSTERS = [
+    {ipa:'br', sp:'br', w:1.4},{ipa:'tr', sp:'tr', w:1.4},{ipa:'st', sp:'st', w:1.6},
+    {ipa:'kr', sp:'cr', w:1.3},{ipa:'pr', sp:'pr', w:1.3},{ipa:'dr', sp:'dr', w:1.2},
+    {ipa:'gr', sp:'gr', w:1.0},{ipa:'fr', sp:'fr', w:1.1},{ipa:'bl', sp:'bl', w:1.0},
+    {ipa:'kl', sp:'cl', w:1.0},{ipa:'fl', sp:'fl', w:0.9},{ipa:'sp', sp:'sp', w:0.9},
+    {ipa:'pl', sp:'pl', w:0.8},{ipa:'sl', sp:'sl', w:0.7},{ipa:'sw', sp:'sw', w:0.6},
+    {ipa:'gl', sp:'gl', w:0.6},{ipa:'sm', sp:'sm', w:0.5},{ipa:'sn', sp:'sn', w:0.5},
+    {ipa:'θr', sp:'thr', w:0.5},{ipa:'tw', sp:'tw', w:0.4},{ipa:'ʃr', sp:'shr', w:0.3}
+  ];
+
+  const onsetConsonants = CONSONANTS.filter(c => c.onset !== false);
+  const codaConsonants = CONSONANTS.filter(c => c.coda !== false);
+  const MAX_WEIGHT = 8.48;
+
+  function pick(pool){
+    const total = pool.reduce((s, x) => s + x.w, 0);
+    let r = Math.random() * total;
+    for (const item of pool){
+      r -= item.w;
+      if (r <= 0) return item;
+    }
+    return pool[pool.length - 1];
+  }
+
+  function buildSyllable(isFinal){
+    const segments = [];
+    let text = '';
+
+    const onsetRoll = Math.random();
+    if (onsetRoll < 0.85){
+      const useCluster = Math.random() < 0.14;
+      const c = useCluster ? pick(CLUSTERS) : pick(onsetConsonants);
+      text += c.sp;
+      segments.push({ ipa: c.ipa, sp: c.sp, w: c.w });
+    }
+
+    const v = pick(VOWELS);
+    text += v.sp;
+    segments.push({ ipa: v.ipa, sp: v.sp, w: v.w });
+
+    const codaChance = isFinal ? 0.5 : 0.4;
+    if (Math.random() < codaChance){
+      const c = pick(codaConsonants);
+      text += c.sp;
+      segments.push({ ipa: c.ipa, sp: c.sp, w: c.w });
+    }
+
+    return { text, segments };
+  }
+
+  function cleanup(text){
+    text = text.replace(/(.)\1{2,}/g, '$1$1');
+    text = text.replace(/([a-z])\1$/i, '$1');
+    return text;
+  }
+
+  function generateName(n){
+    let text = '';
+    let segments = [];
+    for (let i = 0; i < n; i++){
+      const syll = buildSyllable(i === n - 1);
+      text += syll.text;
+      segments = segments.concat(syll.segments);
+    }
+    text = cleanup(text);
+    text = text.charAt(0).toUpperCase() + text.slice(1);
+    return { name: text, segments };
+  }
+
+  const nameEl = document.getElementById('name');
+  const ipaEl = document.getElementById('ipa');
+  const barsEl = document.getElementById('bars');
+  const historyEl = document.getElementById('history');
+  const generateBtn = document.getElementById('generateBtn');
+  const copyBtn = document.getElementById('copyBtn');
+  const syllableControl = document.getElementById('syllableControl');
+
+  let syllableCount = 3;
+  let history = [];
+  let currentName = '';
+
+  function renderBars(segments){
+    barsEl.innerHTML = '';
+    segments.forEach(s => {
+      const pct = Math.max(10, (s.w / MAX_WEIGHT) * 100);
+      const bar = document.createElement('div');
+      bar.className = 'bar';
+
+      const fill = document.createElement('div');
+      fill.className = 'bar-fill';
+      fill.style.background = `color-mix(in srgb, var(--signal) ${pct}%, var(--amber))`;
+
+      const label = document.createElement('label');
+      label.textContent = s.sp;
+
+      const small = document.createElement('small');
+      small.textContent = s.w.toFixed(1) + '%';
+
+      bar.appendChild(fill);
+      bar.appendChild(label);
+      bar.appendChild(small);
+      barsEl.appendChild(bar);
+
+      requestAnimationFrame(() => { fill.style.height = pct + '%'; });
+    });
+  }
+
+  function renderResult(result){
+    nameEl.textContent = result.name;
+    ipaEl.textContent = result.segments.map(s => '/' + s.ipa + '/').join(' ');
+    renderBars(result.segments);
+    currentName = result.name;
+  }
+
+  function addToHistory(result){
+    history.unshift(result);
+    if (history.length > 12) history.pop();
+    renderHistory();
+  }
+
+  function renderHistory(){
+    historyEl.innerHTML = '';
+    history.forEach(r => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip';
+      chip.textContent = r.name;
+      chip.addEventListener('click', () => renderResult(r));
+      historyEl.appendChild(chip);
+    });
+  }
+
+  function handleGenerate(){
+    const result = generateName(syllableCount);
+    renderResult(result);
+    addToHistory(result);
+  }
+
+  generateBtn.addEventListener('click', handleGenerate);
+
+  copyBtn.addEventListener('click', async () => {
+    if (!currentName) return;
+    try {
+      await navigator.clipboard.writeText(currentName);
+      const original = copyBtn.textContent;
+      copyBtn.textContent = 'Copied';
+      setTimeout(() => { copyBtn.textContent = original; }, 1200);
+    } catch (e) {
+      copyBtn.textContent = 'Select & copy manually';
+    }
+  });
+
+  syllableControl.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    syllableControl.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    syllableCount = parseInt(btn.dataset.n, 10);
+  });
+
+  handleGenerate();
+</script>
+</body>
+</html>
